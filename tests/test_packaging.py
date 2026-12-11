@@ -54,7 +54,7 @@ class PackagingTests(unittest.TestCase):
         source = (ROOT / "packaging" / "installer" / "Pyping.iss").read_text(encoding="utf-8")
         self.assertIn("SourceDir={#ProjectRoot}", source)
         self.assertIn('Source: "dist\\Pyping\\*"', source)
-        self.assertIn('#define MyAppVersion "0.5.1"', source)
+        self.assertIn('#define MyAppVersion "0.5.2"', source)
         # ChineseSimplified.isl is not shipped with Inno Setup 6 on the
         # windows-2022 runner, so it must be vendored into the repository
         # and referenced via a project-relative path.
@@ -109,8 +109,8 @@ class PackagingTests(unittest.TestCase):
 
     def test_windows_lock_parses_to_complete_exact_set(self) -> None:
         values = parse_hashed_lock(ROOT / "packaging" / "requirements-windows.lock")
-        self.assertEqual(values["ping3"], "5.1.5")
-        self.assertEqual(values["pillow"], "12.3.0")
+        self.assertEqual(values["ping3"], "5.1.6")
+        self.assertEqual(values["pillow"], "13.0.0")
         self.assertEqual(values["pyinstaller"], "6.21.0")
         self.assertGreaterEqual(len(values), 9)
 

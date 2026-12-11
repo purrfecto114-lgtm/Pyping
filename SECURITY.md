@@ -20,4 +20,4 @@ Do not open a public issue containing exploit details, credentials, or sensitive
 
 ## Local build trust
 
-Build scripts create an isolated `.venv-build` and install the complete Windows dependency set from `packaging/requirements-windows.lock` with `--require-hashes`. The lock contains reviewed SHA-256 hashes for supported Python 3.10–3.13 x64 wheels. Build dependencies are force-reinstalled and the resulting site-packages set is checked against an allowlist derived from the lock. Review dependency and hash updates before merging them. Windows binaries must be produced on a trusted Windows runner.
+Build scripts create an isolated `.venv-build` and install the complete Windows dependency set from `packaging/requirements-windows.lock` with `--require-hashes`. The lock contains reviewed SHA-256 hashes for supported Python 3.11–3.13 x64 wheels. Build dependencies are force-reinstalled and the resulting site-packages set is checked against an allowlist derived from the lock. Review dependency and hash updates before merging them. Windows binaries must be produced on a trusted Windows runner.

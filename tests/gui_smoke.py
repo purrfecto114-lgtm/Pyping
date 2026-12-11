@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import pathlib
 import sys
+import threading
 import time
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -12,14 +14,16 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from pyping_app.core import PingBackend
-from pyping_app.gui import MIN_LOG_HEIGHT, ChartWindow, PingApp
+from pyping_app.gui import MIN_LOG_HEIGHT, PingApp, TimeRangeDialog
+from pyping_app.storage import SessionStore
 
 
 def run_session_smoke() -> None:
     root = tk.Tk()
     root.withdraw()
     app = PingApp(root, lang="zh_CN")
-    app.backend = PingBackend(lambda *args, **kwargs: 3.5)
+    values = iter((None, 3.5, 3.5))
+    app.backend = PingBackend(lambda *args, **kwargs: next(values))
     app.host_var.set("127.0.0.1")
     app.count_var.set("3")
     app.interval_var.set("0.1")
@@ -36,25 +40,65 @@ def run_session_smoke() -> None:
 
     bounds = app.current_store.bounds()
     assert bounds is not None
-    stats = app.current_store.range_statistics(*bounds)
-    samples, aggregated, _count = app.current_store.chart_samples(*bounds)
-    chart = ChartWindow(
-        root,
-        samples=samples,
-        stats=stats,
-        host="127.0.0.1",
-        start=bounds[0],
-        end=bounds[1],
-        translations=app.t,
-        aggregated=aggregated,
-        pillow_available=True,
-        palette=app.palette,
-        on_closed=lambda _window: None,
-    )
-    root.update()
+    store = app.current_store
+    main_thread = threading.get_ident()
+    overview = store.chart_overview
+    snapshot = store.chart_snapshot
+
+    def checked_overview():
+        assert threading.get_ident() != main_thread
+        return overview()
+
+    def checked_snapshot(*args, **kwargs):
+        assert threading.get_ident() != main_thread
+        return snapshot(*args, **kwargs)
+
+    def select_failure_window(dialog):
+        assert threading.get_ident() == main_thread
+        assert len(dialog.events) == 1 and dialog.events[0].recovered
+        result = []
+
+        def choose():
+            try:
+                notebook, = dialog.dialog.winfo_children()
+                notebook.select(1)
+                frame = notebook.nametowidget(notebook.tabs()[1])
+                table, actions = frame.winfo_children()
+                tree = next(widget for widget in table.winfo_children() if isinstance(widget, ttk.Treeview))
+                event_id, = tree.get_children()
+                assert int(tree.item(event_id, "values")[2]) == 1
+                tree.selection_set(event_id)
+                tree.event_generate("<<TreeviewSelect>>")
+                button = actions.winfo_children()[0]
+                assert "disabled" not in button.state()
+                button.invoke()
+                result.append(True)
+            finally:
+                if dialog.dialog.winfo_exists():
+                    dialog._cancel()
+
+        root.after(50, choose)
+        selected = show_dialog(dialog)
+        assert result == [True]
+        assert selected == (bounds[0], bounds[1] + timedelta(microseconds=1))
+        return selected
+
+    show_dialog = TimeRangeDialog.show
+    with mock.patch.object(store, "chart_overview", side_effect=checked_overview), mock.patch.object(
+        store, "chart_snapshot", side_effect=checked_snapshot,
+    ), mock.patch.object(TimeRangeDialog, "show", select_failure_window):
+        app.generate_chart()
+        assert "disabled" in app.chart_btn.state()
+        deadline = time.monotonic() + 3
+        while app.chart_query_in_progress and time.monotonic() < deadline:
+            root.update()
+            time.sleep(0.02)
+
+    chart, = app.chart_windows
     chart.draw_chart()
+    assert chart.stats.total == 3
     assert len(chart.canvas.find_all()) > 0
-    app.chart_windows.append(chart)
+    assert "disabled" not in app.chart_btn.state()
 
     app.change_language("en_US")
     root.update_idletasks()
@@ -102,6 +146,46 @@ def run_session_smoke() -> None:
     app.on_close()
 
 
+def run_stale_chart_query_smoke() -> None:
+    root = tk.Tk()
+    root.withdraw()
+    app = PingApp(root)
+    store = SessionStore()
+    app.current_store = store
+    app.persisted_count = 1
+    now = datetime.now()
+    entered = threading.Event()
+    release = threading.Event()
+    completed = threading.Event()
+
+    def delayed_overview():
+        entered.set()
+        release.wait(2)
+        completed.set()
+        return (now, now), 1, []
+
+    with mock.patch.object(store, "chart_overview", side_effect=delayed_overview), mock.patch.object(
+        messagebox, "askyesno", return_value=True,
+    ), mock.patch.object(TimeRangeDialog, "show") as show_dialog:
+        app.generate_chart()
+        try:
+            assert entered.wait(2)
+            app.clear_session_data()
+            assert app.current_store is None
+            assert not app.chart_query_in_progress
+        finally:
+            release.set()
+        assert completed.wait(2)
+        deadline = time.monotonic() + 0.12
+        while time.monotonic() < deadline:
+            root.update()
+            time.sleep(0.01)
+        show_dialog.assert_not_called()
+        assert not app.chart_windows
+
+    app.on_close()
+
+
 def run_startup_layout_smoke() -> None:
     root = tk.Tk()
     app = PingApp(root, lang="zh_CN")
@@ -117,5 +201,6 @@ def run_startup_layout_smoke() -> None:
 
 if __name__ == "__main__":
     run_session_smoke()
+    run_stale_chart_query_smoke()
     run_startup_layout_smoke()
     print("GUI smoke: OK")

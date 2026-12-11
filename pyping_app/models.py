@@ -15,10 +15,6 @@ class ResultStatus(str, Enum):
     NETWORK_ERROR = "network_error"
     INTERNAL_ERROR = "internal_error"
     MISSING_DEPENDENCY = "missing_dependency"
-    # A probe that was started but whose result is unknown because the user
-    # asked to stop.  Cancelled probes are recorded (never silently dropped)
-    # but they are not network failures: they carry no evidence about the
-    # target path and are excluded from failure rates.
     CANCELLED = "cancelled"
 
 
@@ -75,10 +71,10 @@ class RunStatistics:
     success: int = 0
     timeout: int = 0
     errors: int = 0
-    cancelled: int = 0
     latency_sum: float = 0.0
     min_latency: Optional[float] = None
     max_latency: Optional[float] = None
+    cancelled: int = 0
 
     def update(self, record: PingRecord) -> None:
         self.total += 1
@@ -95,25 +91,23 @@ class RunStatistics:
                 if self.max_latency is None
                 else max(self.max_latency, record.latency_ms)
             )
-        elif record.status == ResultStatus.TIMEOUT:
-            self.timeout += 1
         elif record.status == ResultStatus.CANCELLED:
             self.cancelled += 1
+        elif record.status == ResultStatus.TIMEOUT:
+            self.timeout += 1
         else:
             self.errors += 1
-
-    @property
-    def measured(self) -> int:
-        return self.total - self.cancelled
 
     @property
     def failed(self) -> int:
         return self.timeout + self.errors
 
     @property
+    def measured(self) -> int:
+        return self.total - self.cancelled
+
+    @property
     def failure_rate(self) -> float:
-        # Cancelled probes carry no evidence about the network path, so they
-        # are excluded from both the numerator and the denominator.
         return (self.failed / self.measured * 100.0) if self.measured else 0.0
 
     @property
@@ -133,16 +127,15 @@ class RangeStatistics:
     cancelled: int = 0
 
     @property
-    def measured(self) -> int:
-        return self.total - self.cancelled
-
-    @property
     def failed(self) -> int:
         return self.timeout + self.errors
 
     @property
+    def measured(self) -> int:
+        return self.total - self.cancelled
+
+    @property
     def failure_rate(self) -> float:
-        # Cancelled probes carry no evidence about the network path.
         return (self.failed / self.measured * 100.0) if self.measured else 0.0
 
 
@@ -154,8 +147,8 @@ class ChartSample:
     timeout_count: int = 0
     error_count: int = 0
     sample_count: int = 1
-    latency_min: Optional[float] = None
-    latency_max: Optional[float] = None
+    latency_min: float | None = None
+    latency_max: float | None = None
 
     @property
     def has_timeout(self) -> bool:
@@ -163,10 +156,8 @@ class ChartSample:
 
     @property
     def has_error(self) -> bool:
-        return self.error_count > 0 or (
-            self.status not in (
-                ResultStatus.SUCCESS,
-                ResultStatus.TIMEOUT,
-                ResultStatus.CANCELLED,
-            )
+        return self.error_count > 0 or self.status not in (
+            ResultStatus.SUCCESS,
+            ResultStatus.TIMEOUT,
+            ResultStatus.CANCELLED,
         )

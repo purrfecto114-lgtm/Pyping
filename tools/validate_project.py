@@ -209,6 +209,17 @@ def main() -> int:
         if expected not in installer_script:
             problems.append(f"packaging/installer/Pyping.iss: missing {expected}")
 
+    version_info = (ROOT / "packaging" / "windows_version_info.txt").read_text(encoding="utf-8")
+    version_tuple = ", ".join(project_version.split(".") + ["0"])
+    for expected in (
+        f"filevers=({version_tuple})",
+        f"prodvers=({version_tuple})",
+        f"StringStruct(u'FileVersion', u'{project_version}')",
+        f"StringStruct(u'ProductVersion', u'{project_version}')",
+    ):
+        if expected not in version_info:
+            problems.append(f"packaging/windows_version_info.txt: missing {expected}")
+
     # ChineseSimplified.isl is not shipped with Inno Setup 6 (only Inno Setup 7+).
     # The windows-2022 GitHub Actions runner still provides Inno Setup 6, so the
     # language file must be vendored into the repository and referenced via a

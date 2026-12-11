@@ -1,84 +1,14 @@
 # Changelog
 
-## v0.5.1
+## v0.5.2
 
-### Fixes and footprint
+从 v0.4.0 源码重写测量、故障时段和图表查询。行为基准为远端 v0.5.1（`0e504a6737d4887f975436d838ceeeb7ca95f89d`）。
 
-- Failure-events dialog: the notebook, tabs and event tree now follow the
-  light/dark palettes instead of the raw clam theme (fixed poor contrast);
-  the empty state is rendered as a centered label instead of a filler row
-  (fixed CJK text being clipped in half); the hint text is shorter with
-  DPI-aware tree row heights.
-- Frozen builds now exclude the unused Pillow format plugins and auxiliary
-  backends (only PNG output is needed): the Linux onedir payload shrinks
-  from 60 MiB to 50 MiB (pillow.libs 15 MiB -> 8.1 MiB); Windows payloads
-  shrink accordingly. UPX stays disabled on purpose: packed executables are
-  a common antivirus false-positive, which outweighs the size gain.
+相对基准的主动调整
 
-## v0.5.0
-
-### Reliability and measurement correctness
-
-- Skipped missed send slots instead of replaying them: a slow probe no longer
-  triggers an immediate catch-up burst, and the schedule stays on its
-  monotonic-clock grid.
-- Stopping a session no longer drops the result of the probe that was already
-  in flight; it is recorded as an explicit `cancelled` entry (result unknown)
-  and excluded from failure-rate statistics instead of silently disappearing
-  or being counted as a timeout.
-- IPv6 link-local interface scopes (for example `fe80::1%7`) survive target
-  resolution into the backend call.
-- ping3 exceptions are now classified by exception type with the module-level
-  EXCEPTIONS flag set once at adapter init, keeping ICMP type/code details and
-  the responding source address in the record instead of compressing them to
-  "returned False".
-
-### System ping fallback
-
-- Added a system-ping backend (Windows `ping.exe`, Linux iputils/BusyBox-style
-  `ping`, macOS `ping`/`ping6`) used only when the ping3 backend cannot run at
-  all (missing dependency, insufficient privileges). Ordinary timeouts and
-  unreachables never trigger a backend switch, so sampling stays comparable.
-- The switch happens once per session, is logged with its reason, and every
-  real send is counted exactly once. Child processes use argument arrays with
-  no shell and inherit a cleaned library search path under PyInstaller.
-- Success requires real echo-reply evidence (failure text is checked before
-  the exit code, because Windows `ping.exe` can exit 0 after total loss).
-- The in-flight system ping process is cancelled promptly on stop.
-
-### Failure events and the failure-event browser
-
-- New incremental failure-event detector (single pass over the record stream,
-  no rescans): consecutive failures merge into network events; resolver /
-  permission / dependency errors become separate local-tool events and never
-  masquerade as network failures.
-- "Select chart time range" dialog gained a failure-events page; picking an
-  event and a ±30 s / ±1 min / ±5 min window charts the period around the
-  observed event span, clamped to the session bounds. Unrecovered and
-  interrupted events are marked honestly (a stop is an observation boundary,
-  not a recovery time).
-
-### Chart queries and rendering
-
-- Chart statistics and aggregation moved off the GUI thread onto a
-  short-lived read-only WAL snapshot connection with session-identity guards,
-  so million-row sessions no longer block the interface and stale queries can
-  never populate a newer session.
-- Aggregated buckets keep the success-avg latency plus a min/max envelope:
-  mixed buckets no longer hide the latency curve (the 99.5%-success session
-  now still shows latency), and pure-failure buckets still break the line.
-- The time axis includes dates whenever the range spans midnight.
-
-### Compatibility and toolchain
-
-- The minimum Python version is now 3.11 everywhere (packaging metadata,
-  build script discovery, docs); the 3.10 claim was dropped because the
-  validation toolchain imports `tomllib`, which is 3.11+.
-- CI now runs the GUI smoke test under Xvfb on Linux (and directly on
-  Windows).  macOS CI was attempted but the account's GitHub plan does not
-  currently support macOS runners (jobs fail with "configuration not
-  supported"), so it is not included until that changes; macOS remains an
-  untested-by-CI target.
+- 停止期间，ping3 若最终报超时，记录为「已取消（结果未知）」。若收到有效结果，继续记录该结果。
+- 系统 Ping 以配置的探测超时作为进程期限。基准额外延长进程等待，本版按配置结束等待，避免探测超过用户设定的时长。
+- Windows 锁文件与 CI 统一固定 `ping3==5.1.6` 与 `Pillow==13.0.0`，使用 Python 3.11–3.13 对应的已核验 wheel 哈希。静态校验覆盖 Windows 版本资源中的数值和文本字段。
 
 ## v0.4.0
 

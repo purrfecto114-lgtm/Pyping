@@ -30,8 +30,8 @@ a = Analysis(
         # Pillow components Pyping never uses.  Only PNG output is required
         # (Image/ImageDraw/ImageFont + PngImagePlugin); excluding the other
         # format plugins and auxiliary backends keeps their pure-Python
-        # modules and native codec libraries (webp/avif/lcms/raqm/morph/tk)
-        # out of the bundle.
+        # modules and optional native codec extensions out of the bundle.
+        # Keep PpmImagePlugin for the Pillow font/image initialization path.
         "PIL.AvifImagePlugin",
         "PIL.BlpImagePlugin",
         "PIL.BmpImagePlugin",
@@ -83,6 +83,12 @@ a = Analysis(
         "PIL.XVThumbImagePlugin",
         "PIL.XbmImagePlugin",
         "PIL.XpmImagePlugin",
+        "PIL._avif",
+        "PIL._imagingcms",
+        "PIL._imagingmath",
+        "PIL._imagingmorph",
+        "PIL._imagingtk",
+        "PIL._webp",
     ],
     noarchive=False,
     optimize=1,

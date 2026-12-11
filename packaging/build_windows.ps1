@@ -129,7 +129,7 @@ function Resolve-BasePython {
         if (-not $command) { continue }
         try {
             $prefix = @($candidate.Prefix)
-            & $command.Source @prefix "-c" "import struct,sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,14) and struct.calcsize('P') * 8 == 64 else 1)" 2>$null
+            & $command.Source @prefix "-c" "import struct,sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,14) and struct.calcsize('P') * 8 == 64 else 1)" 2>$null
             if ($LASTEXITCODE -eq 0) {
                 return @{ Path = $command.Source; Prefix = @($candidate.Prefix) }
             }
@@ -143,7 +143,7 @@ function Resolve-BasePython {
 function Test-BuildInterpreter {
     if (-not (Test-Path -LiteralPath $BuildPython -PathType Leaf)) { return $false }
     try {
-        & $BuildPython -c "import struct,sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,14) and struct.calcsize('P') * 8 == 64 else 1)" 2>$null
+        & $BuildPython -c "import struct,sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,14) and struct.calcsize('P') * 8 == 64 else 1)" 2>$null
         return $LASTEXITCODE -eq 0
     } catch {
         return $false
@@ -167,7 +167,7 @@ function Ensure-BuildEnvironment {
     Write-Step "Checking build interpreter architecture"
     Invoke-Checked -FilePath $BuildPython -Arguments @(
         "-c",
-        "import struct,sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,14) and struct.calcsize('P') * 8 == 64 else 1)"
+        "import struct,sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,14) and struct.calcsize('P') * 8 == 64 else 1)"
     )
 
     Write-Step "Installing the complete SHA-256 locked Windows dependency set"
@@ -206,8 +206,16 @@ function Assert-VersionConsistency {
     if ($installer -notmatch [regex]::Escape("#define MyAppVersion `"$version`"")) {
         throw "Inno Setup version does not match pyproject.toml"
     }
-    if ($versionInfo -notmatch [regex]::Escape("u'$version'")) {
-        throw "Windows version resource does not match pyproject.toml"
+    $versionTuple = ($version.Split(".") -join ", ") + ", 0"
+    foreach ($expected in @(
+        "filevers=($versionTuple)",
+        "prodvers=($versionTuple)",
+        "StringStruct(u'FileVersion', u'$version')",
+        "StringStruct(u'ProductVersion', u'$version')"
+    )) {
+        if (-not $versionInfo.Contains($expected)) {
+            throw "Windows version resource does not match pyproject.toml ($expected)"
+        }
     }
     if ($i18n -notmatch [regex]::Escape("APP_VERSION = `"v$version`"")) {
         throw "Application version does not match pyproject.toml"

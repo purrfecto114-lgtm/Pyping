@@ -1,5 +1,5 @@
 #define MyAppName "Pyping GUI"
-#define MyAppVersion "0.5.1"
+#define MyAppVersion "0.5.2"
 #define MyAppPublisher "Pyping contributors"
 #define MyAppExeName "Pyping.exe"
 #define ProjectRoot AddBackslash(SourcePath) + "..\.."
